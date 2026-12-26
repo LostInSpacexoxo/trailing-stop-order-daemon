@@ -8,6 +8,7 @@ Provide a Node 20+ ESM library and CLI to plan, watch, inspect and cancel a sing
 
 - Poll public SDK markets, use decimal strings and exchange precision, and keep private clients lazy. Default to simulation. Support USD or stablecoin quotes and document venue and execution limits.
 - Bind one position and execution mode to a state file. Serialize writers, atomically checkpoint every sample and persist intent before submission. Stop for reconciliation on ambiguous results. Only recorded live orders can be canceled.
+- Use spot orders on nine venues and reduce-only perpetual orders on Hyperliquid. Reject quote-sized market buys. Recheck the recorded order ID with the SDK before requesting a live cancellation.
 - Use SDK defaults for attribution and disclose Hyperliquid referral and builder fees. Keep credentials and SDK errors out of output.
 
 ## Acceptance criteria
