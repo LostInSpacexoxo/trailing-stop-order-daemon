@@ -68,6 +68,10 @@ export async function fixture(t, exchange = "binance") {
     };
     context.requests.push(request);
     const response = answer(context, request);
+    if (context.hold && request.operation === "place") {
+      context.hold();
+      return;
+    }
     res.setHeader("content-type", "application/json");
     if (!response) {
       res.statusCode = 404;
