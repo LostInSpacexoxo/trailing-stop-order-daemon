@@ -77,7 +77,7 @@ export async function readState(path: string): Promise<State | undefined> {
     const stat = await lstat(path);
     check(
       stat.isFile() && stat.nlink === 1,
-      "Use a regular unlinked state file",
+      "Use a regular state file without symbolic or hard links",
     );
     text = await readFile(path, "utf8");
   } catch (e) {

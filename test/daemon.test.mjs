@@ -270,3 +270,33 @@ test("Hyperliquid market IOC respects significant figures and slippage", () => {
   assert.equal(preview(s, "61234", rules).price, "61112");
   assert.equal(preview({ ...s, side: "short" }, "61234", rules).price, "61356");
 });
+test("inactive human plan projects a stop at activation without arming", async (t) => {
+  const f = await fixture(t);
+  const { stdout } = await cli(
+    f,
+    "plan",
+    ...common,
+    "--activation-price",
+    "120",
+    "--take-profit",
+    "160",
+  );
+  assert.match(stdout, /watermark=inactive stop=-/);
+  assert.match(stdout, /activation=120 initial-stop=114 take-profit=160/);
+  assert.match(stdout, /Preview sell 0.543 limit @ 99.8/);
+});
+test("CLI rejects duplicate options and disallows live plan or external cancel IDs", async (t) => {
+  const f = await fixture(t);
+  await assert.rejects(cli(f, "plan", ...common, "--quantity", "1"));
+  await assert.rejects(cli(f, "plan", ...common, "--live"));
+  await assert.rejects(
+    cli(f, "cancel", "--state", f.state, "--order-id", "9999", "--live"),
+  );
+  assert.equal(f.requests.length, 0);
+});
+test("live smoke script rejects missing opt-in before loading any SDK", async () => {
+  await assert.rejects(
+    promisify(execFile)(process.execPath, ["scripts/live.mjs"], { env: {} }),
+    (e) => e.code === 2,
+  );
+});

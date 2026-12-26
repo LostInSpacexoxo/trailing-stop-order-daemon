@@ -9,6 +9,8 @@ import {
   status,
   watch,
   type Strategy,
+  type Tick,
+  type ExitOrder,
 } from "./index.js";
 import { check } from "./math.js";
 
@@ -48,9 +50,11 @@ const fields = [
   "max-orders",
 ];
 const timing = ["max-ticks", "duration-sec", "interval-ms"];
-function print(value: unknown, json: boolean) {
-  if (json) console.log(JSON.stringify(value));
-  else console.log(JSON.stringify(value, null, 2));
+function tickText({ price, watermark, stop, trigger }: Tick) {
+  return `price=${price} watermark=${watermark ?? "inactive"} stop=${stop ?? "-"} trigger=${trigger ?? "-"}`;
+}
+function orderText({ side, type, quantity, price, notional }: ExitOrder) {
+  return `${side} ${quantity} ${type}${price ? " @ " + price : ""} notional=${notional}`;
 }
 
 async function main() {
@@ -86,11 +90,28 @@ async function main() {
     live = v.live === true;
   const path = v.state as string;
   check(command === "plan" || path, "Specify --state");
-  if (command === "status") return print(await status(path), json);
+  if (command === "status") {
+    const state = await status(path);
+    if (json) return console.log(JSON.stringify(state));
+    const { config, tick, history, updatedAt } = state;
+    console.log(
+      `${config.exchange} ${config.symbol} ${config.side} ${state.live ? "live" : "dry-run"} ${updatedAt}`,
+    );
+    console.log(tickText(tick));
+    if (!history.length) console.log("No exits recorded");
+    for (const e of history)
+      console.log(e.at, e.status, e.id ?? "-", orderText(e.order));
+    return;
+  }
   if (command === "cancel") {
     if (live && (await status(path)).config.exchange === "hyperliquid")
       console.error(disclosure);
-    return print(await cancel(path, live), json);
+    const outcome = await cancel(path, live);
+    return console.log(
+      json
+        ? JSON.stringify(outcome)
+        : [outcome.result, outcome.id].filter(Boolean).join(" "),
+    );
   }
   if (live && v.exchange === "hyperliquid") console.error(disclosure);
   const number = (field: string) =>
@@ -103,7 +124,21 @@ async function main() {
         key === "max-orders" ? number(key) : v[key],
       ]),
   ) as Strategy;
-  if (command === "plan") return print(await plan(input), json);
+  if (command === "plan") {
+    const result = await plan(input);
+    if (json) return console.log(JSON.stringify(result));
+    const { config: c, rules: r, order, tick, initialStop } = result;
+    console.log(
+      `${c.exchange} ${c.symbol} ${c.side} ${c.priceSource} ${tickText(tick)}`,
+    );
+    console.log(
+      `activation=${c.activationPrice ?? "immediate"} initial-stop=${initialStop} take-profit=${c.takeProfit ?? "-"}`,
+    );
+    console.log(
+      `tick=${r.tick} step=${r.step} min-notional=${r.minNotional} min-quantity=${r.minQuantity ?? "-"}`,
+    );
+    return console.log("Preview", orderText(order));
+  }
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.once("SIGINT", stop);
@@ -116,12 +151,15 @@ async function main() {
     intervalMs: number("interval-ms"),
     signal: controller.signal,
     onEvent: (event) => {
-      if (!json && event.event === "tick") {
-        const { price, watermark, stop, trigger } = event.tick;
-        console.log(
-          `${event.at} ${live ? "live" : "dry-run"} price=${price} watermark=${watermark ?? "inactive"} stop=${stop ?? "-"} trigger=${trigger ?? "-"}`,
+      if (json) return console.log(JSON.stringify(event));
+      if (event.event === "tick")
+        return console.log(
+          event.at,
+          live ? "live" : "dry-run",
+          tickText(event.tick),
         );
-      } else print(event, json);
+      const { status, id, order } = event.entry;
+      console.log(event.event, status, id ?? "-", orderText(order));
     },
   });
 }

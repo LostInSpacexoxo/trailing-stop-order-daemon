@@ -22,10 +22,12 @@ import {
 export async function plan(input: Strategy) {
   const config = configure(input);
   const { price, rules } = await market(config);
+  const tick = advance(config, price);
   return {
     config,
     rules,
-    tick: advance(config, price),
+    tick,
+    initialStop: tick.stop ?? advance(config, config.activationPrice!).stop,
     order: preview(config, price, rules),
   };
 }
@@ -105,7 +107,7 @@ export async function watch(
       if (signal?.aborted || performance.now() >= deadline) break;
       const tick = advance(config, price, state?.tick);
       const at = new Date().toISOString();
-      const history: HistoryEntry[] = [];
+      const history: HistoryEntry[] = state?.history ?? [];
       if (tick.trigger) {
         check(history.length < config.maxOrders, "Order cap reached");
         history.push({
