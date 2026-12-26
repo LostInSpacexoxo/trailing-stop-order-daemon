@@ -239,7 +239,9 @@ function create(s: Config): Broker {
           const { data: r } = await c.getOrder({ orderId });
           accepted(String(r.id) === orderId && r.symbol === symbol && r.state);
           if (!["submitted", "partial-filled"].includes(r.state)) return closed;
-          accepted((await c.cancelOrderById({ orderId })).data === orderId);
+          accepted(
+            (await c.cancelOrderById({ orderId, symbol })).data === orderId,
+          );
           return sent;
         },
       };
@@ -275,7 +277,12 @@ function create(s: Config): Broker {
           const r = await c.getOrder(params);
           accepted(String(r.orderId) === id && r.symbol === symbol && r.status);
           if (!["NEW", "PARTIALLY_FILLED"].includes(r.status)) return closed;
-          accepted(String((await c.cancelOrder(params)).orderId) === id);
+          // Binance accepts an optional identifier for the cancel itself.
+          const request = {
+            ...params,
+            newClientOrderId: c.generateNewOrderId(),
+          };
+          accepted(String((await c.cancelOrder(request)).orderId) === id);
           return sent;
         },
       };
